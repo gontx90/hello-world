@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fibonacci Sequence Plot</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 16px;
+      color: #a78bfa;
+      letter-spacing: 0.5px;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    label { font-size: 0.9rem; color: #aaa; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 160px;
+      height: 6px;
+      border-radius: 3px;
+      background: #333;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #a78bfa;
+      cursor: pointer;
+    }
+    #termCount {
+      font-weight: bold;
+      color: #a78bfa;
+      min-width: 28px;
+      display: inline-block;
+    }
+    .chart-wrap {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    canvas { display: block; width: 100%; }
+    .sequence-box {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .sequence-box h2 { font-size: 0.95rem; color: #aaa; margin-bottom: 10px; }
+    .seq-values {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .seq-val {
+      background: #252836;
+      border: 1px solid #3b3f55;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.82rem;
+      color: #c4b5fd;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+    .seq-val span.idx { font-size: 0.65rem; color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Fibonacci Sequence Plot</h1>
+
+  <div class="controls">
+    <label>Terms: <strong id="termCount">20</strong></label>
+    <input type="range" id="slider" min="2" max="40" value="20">
+    <label style="margin-left:12px;">
+      Scale:
+      <select id="scaleType" style="margin-left:6px;background:#1a1d27;color:#e0e0e0;border:1px solid #3b3f55;border-radius:6px;padding:3px 8px;">
+        <option value="linear">Linear</option>
+        <option value="log">Logarithmic</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="chart-wrap">
+    <canvas id="chart" height="380"></canvas>
+  </div>
+
+  <div class="sequence-box">
+    <h2>Values</h2>
+    <div class="seq-values" id="seqValues"></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('chart');
+    const ctx = canvas.getContext('2d');
+    const slider = document.getElementById('slider');
+    const termCountEl = document.getElementById('termCount');
+    const scaleType = document.getElementById('scaleType');
+    const seqValues = document.getElementById('seqValues');
+
+    function fibonacci(n) {
+      const seq = [0, 1];
+      for (let i = 2; i < n; i++) seq.push(seq[i-1] + seq[i-2]);
+      return seq.slice(0, n);
+    }
+
+    function draw() {
+      const n = parseInt(slider.value);
+      const logScale = scaleType.value === 'log';
+      termCountEl.textContent = n;
+
+      const seq = fibonacci(n);
+
+      // Resize canvas to match CSS width
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width - 32;
+      canvas.height = 380;
+      const W = canvas.width, H = canvas.height;
+
+      const PAD = { top: 24, right: 24, bottom: 48, left: 72 };
+      const chartW = W - PAD.left - PAD.right;
+      const chartH = H - PAD.top - PAD.bottom;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Compute display values
+      const displayVals = logScale
+        ? seq.map(v => v > 0 ? Math.log10(v) : 0)
+        : seq;
+
+      const maxVal = Math.max(...displayVals, 1);
+      const minVal = 0;
+
+      const xStep = chartW / (n - 1 || 1);
+
+      function toX(i) { return PAD.left + i * xStep; }
+      function toY(v) { return PAD.top + chartH - ((v - minVal) / (maxVal - minVal)) * chartH; }
+
+      // Grid lines
+      ctx.strokeStyle = '#252836';
+      ctx.lineWidth = 1;
+      const gridLines = 5;
+      for (let g = 0; g <= gridLines; g++) {
+        const v = minVal + (maxVal - minVal) * (g / gridLines);
+        const y = toY(v);
+        ctx.beginPath();
+        ctx.moveTo(PAD.left, y);
+        ctx.lineTo(PAD.left + chartW, y);
+        ctx.stroke();
+
+        // Y axis labels
+        ctx.fillStyle = '#666';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'right';
+        const label = logScale
+          ? (v === 0 ? '1' : '10^' + v.toFixed(1))
+          : formatNum(minVal + (maxVal - minVal) * (g / gridLines));
+        ctx.fillText(label, PAD.left - 6, y + 4);
+      }
+
+      // Axes
+      ctx.strokeStyle = '#3b3f55';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, PAD.top);
+      ctx.lineTo(PAD.left, PAD.top + chartH);
+      ctx.lineTo(PAD.left + chartW, PAD.top + chartH);
+      ctx.stroke();
+
+      // Area fill
+      const grad = ctx.createLinearGradient(0, PAD.top, 0, PAD.top + chartH);
+      grad.addColorStop(0, 'rgba(167,139,250,0.3)');
+      grad.addColorStop(1, 'rgba(167,139,250,0.02)');
+
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(displayVals[0]));
+      for (let i = 1; i < n; i++) ctx.lineTo(toX(i), toY(displayVals[i]));
+      ctx.lineTo(toX(n - 1), PAD.top + chartH);
+      ctx.lineTo(toX(0), PAD.top + chartH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Line
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(displayVals[0]));
+      for (let i = 1; i < n; i++) ctx.lineTo(toX(i), toY(displayVals[i]));
+      ctx.strokeStyle = '#a78bfa';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Dots + X labels
+      for (let i = 0; i < n; i++) {
+        const x = toX(i), y = toY(displayVals[i]);
+
+        // dot
+        ctx.beginPath();
+        ctx.arc(x, y, n <= 20 ? 4 : 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#c4b5fd';
+        ctx.fill();
+        ctx.strokeStyle = '#0f1117';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // X label (every nth)
+        const every = n <= 20 ? 1 : Math.ceil(n / 20);
+        if (i % every === 0 || i === n - 1) {
+          ctx.fillStyle = '#555';
+          ctx.font = '11px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('F' + i, x, PAD.top + chartH + 16);
+        }
+      }
+
+      // Sequence values panel
+      seqValues.innerHTML = '';
+      seq.forEach((v, i) => {
+        const el = document.createElement('div');
+        el.className = 'seq-val';
+        el.innerHTML = `<span class="idx">F${i}</span>${formatNum(v)}`;
+        seqValues.appendChild(el);
+      });
+    }
+
+    function formatNum(n) {
+      if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
+      if (n >= 1e9)  return (n / 1e9).toFixed(2) + 'B';
+      if (n >= 1e6)  return (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3)  return (n / 1e3).toFixed(2) + 'K';
+      return String(n);
+    }
+
+    slider.addEventListener('input', draw);
+    scaleType.addEventListener('change', draw);
+    window.addEventListener('resize', draw);
+    draw();
+  </script>
+</body>
+</html>
